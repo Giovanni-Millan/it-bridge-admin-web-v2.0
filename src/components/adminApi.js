@@ -16,7 +16,9 @@ import { supabase } from "./supabaseClient.js";
  * bridge-admin necesite el mínimo cambio posible al migrarse aquí.
  */
 
-const FUNCTIONS_URL = `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/admin-api`;
+// v2.0: apunta a `admin-api-v2` (misma función + sede Virtual compartida).
+// `master` sigue usando `admin-api`; ambas conviven hasta fusionar v2.0.
+const FUNCTIONS_URL = `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/admin-api-v2`;
 
 // A los cuántos ms de espera avisamos "esto está tardando más de lo normal"
 // (cold start típico de una Edge Function) sin cancelar la petición todavía.
