@@ -22,8 +22,9 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 import Swal from "sweetalert2";
 import Avatar from "../../components/Avatar.jsx";
 import {
-  etiquetaNivel,
-  badgeNivel,
+  etiquetaModalidad,
+  badgeModalidad,
+  muestraCarrera,
   usaCalificacionUnica,
   esSedeVirtual,
 } from "../../utils/nivelesActivos.js";
@@ -209,7 +210,25 @@ export default function DetalleGrupo() {
     }
 
     const idsAsignados = new Set(alumnosAsignados.map((a) => a.id_alumno));
-    setAlumnosDisponibles(alumnosData.filter((a) => !idsAsignados.has(a.id)));
+    const disponibles = alumnosData.filter((a) => !idsAsignados.has(a.id));
+
+    // v2.0: un alumno no puede estar en presencial y en virtual al mismo
+    // tiempo. Se marcan (y no se pueden seleccionar) los candidatos que ya
+    // están en un grupo de la otra modalidad del mismo periodo. La función
+    // consulta todas las sedes (un admin normal no vería ese otro grupo por RLS).
+    // La BD además lo bloquea con un trigger, por si algo se escapa aquí.
+    if (disponibles.length > 0) {
+      const { data: conflictos } = await supabase.rpc("fn_conflictos_modalidad", {
+        p_id_grupo: Number(id_grupo),
+        p_alumnos: disponibles.map((a) => a.id),
+      });
+      const porAlumno = new Map((conflictos || []).map((c) => [c.id_alumno, c.grupo_conflicto]));
+      disponibles.forEach((a) => {
+        a.conflicto = porAlumno.get(a.id) || null;
+      });
+    }
+
+    setAlumnosDisponibles(disponibles);
     setSeleccionAlumnos(new Set());
     setBusquedaAlumnos("");
     setPanelAlumnos(true);
@@ -243,7 +262,13 @@ export default function DetalleGrupo() {
     const { error } = await insertRows("grupo_alumnos", filas);
 
     if (error) {
-      Swal.fire("Error", "No se pudieron agregar los alumnos seleccionados.", "error");
+      // El trigger de la BD explica en español por qué (presencial vs virtual).
+      const msg = String(error.message || "");
+      Swal.fire(
+        "No se pudieron agregar",
+        msg.includes("presencial y en virtual") ? msg : "No se pudieron agregar los alumnos seleccionados.",
+        "error"
+      );
       return;
     }
 
@@ -458,8 +483,8 @@ export default function DetalleGrupo() {
             <div>
               <div className="flex flex-wrap items-center gap-2 mb-1">
                 <h1 className="text-2xl md:text-3xl font-bold text-gray-800">{grupo.nombre}</h1>
-                <span className={`text-xs font-semibold px-2.5 py-1 rounded-full ${badgeNivel(grupo.tipo)}`}>
-                  {etiquetaNivel(grupo.tipo)}
+                <span className={`text-xs font-semibold px-2.5 py-1 rounded-full ${badgeModalidad(grupo)}`}>
+                  {etiquetaModalidad(grupo)}
                 </span>
                 {grupo.sede_nombre && (
                   <span
@@ -471,7 +496,9 @@ export default function DetalleGrupo() {
                   </span>
                 )}
               </div>
-              <p className="text-purple-700 font-medium mt-1">{grupo.carrera_nombre || "Sin carrera asignada"}</p>
+              {muestraCarrera(grupo) && (
+                <p className="text-purple-700 font-medium mt-1">{grupo.carrera_nombre || "Sin carrera asignada"}</p>
+              )}
               {grupo.tipo === "bachillerato" &&
                 grupo.semestre && <p className="text-sm text-gray-500 mt-1">Semestre {grupo.semestre}</p>}
               {grupo.tipo === "secundaria" &&
@@ -691,7 +718,7 @@ export default function DetalleGrupo() {
             <div className="flex items-center justify-between px-6 py-4 border-b border-gray-100">
               <h3 className="text-lg font-bold text-gray-800">
                 {grupoEsVirtual
-                  ? `Agregar alumnos de ${etiquetaNivel(grupo.tipo)} (todas las sedes)`
+                  ? `Agregar alumnos de ${etiquetaModalidad(grupo)} (todas las sedes)`
                   : grupo.tipo === "universidad"
                   ? "Agregar alumnos de Universidad"
                   : grupo.tipo === "autoplaneado"
@@ -732,7 +759,7 @@ export default function DetalleGrupo() {
               {alumnosDisponibles.length === 0 ? (
                 <p className="text-center text-gray-500 py-8">
                   {grupoEsVirtual
-                    ? `No hay más alumnos de ${etiquetaNivel(grupo.tipo)} disponibles para agregar.`
+                    ? `No hay más alumnos de ${etiquetaModalidad(grupo)} disponibles para agregar.`
                     : grupo.tipo === "universidad"
                     ? "No hay más alumnos de universidad disponibles para agregar."
                     : grupo.tipo === "autoplaneado"
@@ -747,11 +774,17 @@ export default function DetalleGrupo() {
                 <ul className="space-y-1">
                   {alumnosFiltrados.map((alumno) => (
                     <li key={alumno.id}>
-                      <label className="flex items-center gap-3 p-2 rounded-lg hover:bg-purple-50 cursor-pointer">
+                      <label
+                        className={`flex items-center gap-3 p-2 rounded-lg ${
+                          alumno.conflicto ? "opacity-60 cursor-not-allowed" : "hover:bg-purple-50 cursor-pointer"
+                        }`}
+                        title={alumno.conflicto ? "No puede estar en presencial y en virtual al mismo tiempo" : undefined}
+                      >
                         <input
                           type="checkbox"
                           checked={seleccionAlumnos.has(alumno.id)}
                           onChange={() => toggleSeleccionAlumno(alumno.id)}
+                          disabled={Boolean(alumno.conflicto)}
                           className="h-4 w-4 text-purple-600 rounded"
                         />
                         <Avatar
@@ -765,7 +798,7 @@ export default function DetalleGrupo() {
                           {alumno.nombre} {alumno.apellido_paterno} {alumno.apellido_materno}
                           <span className="text-gray-400">
                             {" "}
-                            · {alumno.carrera_nombre || "Sin carrera asignada"}
+                            {muestraCarrera(grupo) && `· ${alumno.carrera_nombre || "Sin carrera asignada"}`}
                             {grupo.tipo === "autoplaneado"
                               ? alumno.plan_meses
                                 ? ` · Plan ${alumno.plan_meses} meses`
@@ -783,6 +816,11 @@ export default function DetalleGrupo() {
                           {grupoEsVirtual && alumno.sede_nombre && (
                             <span className="ml-2 text-[11px] font-semibold bg-purple-50 text-purple-700 px-2 py-0.5 rounded-full">
                               {alumno.sede_nombre}
+                            </span>
+                          )}
+                          {alumno.conflicto && (
+                            <span className="block text-xs text-red-600 mt-0.5">
+                              Ya está en "{alumno.conflicto}" (otra modalidad, mismo periodo). Quítalo primero de ese grupo.
                             </span>
                           )}
                         </span>

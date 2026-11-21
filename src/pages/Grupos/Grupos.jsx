@@ -16,7 +16,13 @@ import {
 import { Link, useNavigate } from "react-router-dom";
 import Swal from "sweetalert2";
 import { getAdminSesion } from "../../components/adminSesion.js";
-import { esTipoActivo, etiquetaNivel, badgeNivel, esSedeVirtual } from "../../utils/nivelesActivos.js";
+import {
+  esTipoActivo,
+  etiquetaModalidad,
+  badgeModalidad,
+  esSedeVirtual,
+  muestraCarrera,
+} from "../../utils/nivelesActivos.js";
 
 // Listado de todos los grupos (CRUD "nuevo", el que sí está activo — no
 // confundir con las ~40 páginas legacy de "Consultar Grupos" por
@@ -198,12 +204,14 @@ export default function Grupos() {
                       </span>
                     )}
                   </div>
-                  <span className={`inline-block text-xs font-semibold px-2 py-0.5 rounded-full mb-2 ${badgeNivel(grupo.tipo)}`}>
-                    {etiquetaNivel(grupo.tipo)}
+                  <span className={`inline-block text-xs font-semibold px-2 py-0.5 rounded-full mb-2 ${badgeModalidad(grupo)}`}>
+                    {etiquetaModalidad(grupo)}
                   </span>
-                  <p className="text-sm text-purple-700 font-medium mb-1">
-                    {grupo.carrera_nombre || "Sin carrera asignada"}
-                  </p>
+                  {muestraCarrera(grupo) && (
+                    <p className="text-sm text-purple-700 font-medium mb-1">
+                      {grupo.carrera_nombre || "Sin carrera asignada"}
+                    </p>
+                  )}
                   {grupo.cuatrimestre && (
                     <p className="text-xs text-gray-500 mb-3">Cuatrimestre {grupo.cuatrimestre}</p>
                   )}

@@ -16,7 +16,13 @@ import { supabase } from "../../components/supabaseClient.js";
 import { createUser } from "../../components/adminApi";
 import { mostrarError } from "../../utils/errorTraductor";
 import { getAdminSesion } from "../../components/adminSesion.js";
-import { TIPOS_ACTIVOS, etiquetaNivel, SEDE_VIRTUAL_NOMBRE } from "../../utils/nivelesActivos.js";
+import {
+  MODALIDADES,
+  MODALIDADES_ACTIVAS,
+  esModalidadVirtual,
+  tipoDeModalidad,
+  SEDE_VIRTUAL_NOMBRE,
+} from "../../utils/nivelesActivos.js";
 
 // Quita acentos y cualquier caracter que no sea letra, todo en minúsculas
 const normalizarTexto = (texto) =>
@@ -63,19 +69,24 @@ export default function InscribirAlumnos() {
     supabase.from("sedes").select("*").order("nombre").then(({ data }) => setSedes(data || []));
   }, []);
 
-  // v2.0: super admin elige cualquier sede; un admin normal, la suya o
-  // Virtual (sede compartida). RLS (`fn_admin_ve_sede`) aplica la misma regla.
+  // v2.0: 3 modalidades (formData.tipo guarda la MODALIDAD; al insertar se
+  // convierte al tipo real con tipoDeModalidad). Universidad Virtual y
+  // Preparatoria Virtual viven en la sede Virtual (fija). Universidad
+  // presencial: la sede del admin (o cualquier presencial si es super admin).
   const sedeVirtual = sedes.find((s) => s.nombre === SEDE_VIRTUAL_NOMBRE) || null;
-  const sedesElegibles = adminSesion?.esSuperAdmin
-    ? sedes
-    : sedes.filter((s) => s.id_sede === adminSesion?.idSede || s.nombre === SEDE_VIRTUAL_NOMBRE);
-  // Preparatoria Virtual siempre vive en la sede Virtual.
-  const sedeFijaVirtual = formData.tipo === "preparatoria_virtual";
+  const sedesPresenciales = sedes.filter(
+    (s) => s.nombre !== SEDE_VIRTUAL_NOMBRE && (adminSesion?.esSuperAdmin || s.id_sede === adminSesion?.idSede)
+  );
+  const sedeFijaVirtual = esModalidadVirtual(formData.tipo);
 
   React.useEffect(() => {
-    if (sedeFijaVirtual && sedeVirtual && String(formData.id_sede) !== String(sedeVirtual.id_sede)) {
-      setFormData((prev) => ({ ...prev, id_sede: sedeVirtual.id_sede }));
-    }
+    setFormData((prev) => {
+      if (sedeFijaVirtual && sedeVirtual) return { ...prev, id_sede: sedeVirtual.id_sede };
+      if (!sedeFijaVirtual && sedeVirtual && String(prev.id_sede) === String(sedeVirtual.id_sede)) {
+        return { ...prev, id_sede: adminSesion?.idSede ?? "" };
+      }
+      return prev;
+    });
   }, [sedeFijaVirtual, sedeVirtual]);
 
   const handleChange = (e) => {
@@ -155,7 +166,7 @@ export default function InscribirAlumnos() {
 
               correo: formData.correo,
 
-              tipo: formData.tipo,
+              tipo: tipoDeModalidad(formData.tipo),
 
               // Preparatoria Virtual: programa de 6 meses (reutiliza plan_meses).
               plan_meses:
@@ -243,7 +254,7 @@ export default function InscribirAlumnos() {
                 <p className="input bg-cyan-50 text-cyan-800 flex items-center">
                   {SEDE_VIRTUAL_NOMBRE}
                 </p>
-              ) : sedesElegibles.length > 1 ? (
+              ) : sedesPresenciales.length > 1 ? (
                 <select
                   name="id_sede"
                   value={formData.id_sede}
@@ -252,7 +263,7 @@ export default function InscribirAlumnos() {
                   className="input bg-white"
                 >
                   <option value="">Selecciona una sede...</option>
-                  {sedesElegibles.map((s) => (
+                  {sedesPresenciales.map((s) => (
                     <option key={s.id_sede} value={s.id_sede}>{s.nombre}</option>
                   ))}
                 </select>
@@ -314,18 +325,20 @@ export default function InscribirAlumnos() {
               >
 
                 <option value="">
-                  ¿Universidad o Preparatoria Virtual?
+                  ¿Universidad, Universidad Virtual o Preparatoria Virtual?
                 </option>
 
-                {TIPOS_ACTIVOS.map((t) => (
-                  <option key={t} value={t}>{etiquetaNivel(t)}</option>
+                {MODALIDADES_ACTIVAS.map((m) => (
+                  <option key={m} value={m}>{MODALIDADES[m].label}</option>
                 ))}
 
               </select>
 
               <p className="text-xs text-gray-400 mt-1">
-                La carrera y el cuatrimestre se asignan automáticamente al inscribir al alumno en un grupo.
-                {formData.tipo === "preparatoria_virtual" && " Preparatoria Virtual: programa de 6 meses, sede Virtual."}
+                {formData.tipo === "preparatoria_virtual"
+                  ? "Preparatoria Virtual: programa de 6 meses, sin carrera, sede Virtual."
+                  : "La carrera y el cuatrimestre se asignan automáticamente al inscribir al alumno en un grupo."}
+                {formData.tipo === "universidad_virtual" && " Universidad Virtual: sede Virtual."}
               </p>
 
             </div>

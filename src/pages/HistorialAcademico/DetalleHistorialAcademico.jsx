@@ -15,6 +15,7 @@ import Swal from "sweetalert2";
 import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
 import Avatar from "../../components/Avatar.jsx";
+import { etiquetaNivel } from "../../utils/nivelesActivos.js";
 
 // Historial académico completo de un alumno: lee `historial_academico`, el
 // registro PERMANENTE de calificaciones finales (sobrevive aunque el grupo
@@ -93,7 +94,14 @@ export default function DetalleHistorialAcademico() {
     doc.setTextColor(60, 60, 60);
     doc.text(`Alumno: ${nombreCompleto}`, 14, 27);
     doc.text(`Correo: ${alumno?.correo || "-"}`, 14, 33);
-    doc.text(`Carrera: ${alumno?.carrera?.nombre || "Sin asignar"}`, 14, 39);
+    // Preparatoria Virtual no maneja carreras (v2.0): se muestra el programa.
+    doc.text(
+      alumno?.tipo === "preparatoria_virtual"
+        ? "Programa: Preparatoria Virtual"
+        : `Carrera: ${alumno?.carrera?.nombre || "Sin asignar"}`,
+      14,
+      39
+    );
     doc.text(`Promedio general: ${calcularPromedio()}  |  Materias cursadas: ${historial.length}`, 14, 45);
 
     autoTable(doc, {
@@ -164,10 +172,12 @@ export default function DetalleHistorialAcademico() {
                 <h2 className="text-2xl font-bold">{nombreCompleto}</h2>
                 <p className="text-gray-500 text-sm">{alumno.correo}</p>
                 <p className="text-purple-700 font-medium text-sm mt-1">
-                  {alumno.carrera?.nombre || "Sin carrera asignada"}
-                  {alumno.tipo && (
+                  {alumno.tipo === "preparatoria_virtual"
+                    ? "Preparatoria Virtual"
+                    : alumno.carrera?.nombre || "Sin carrera asignada"}
+                  {alumno.tipo && alumno.tipo !== "preparatoria_virtual" && (
                     <span className="ml-2 px-2 py-0.5 rounded-full text-xs font-semibold bg-purple-100 text-purple-700">
-                      {alumno.tipo.charAt(0).toUpperCase() + alumno.tipo.slice(1)}
+                      {etiquetaNivel(alumno.tipo)}
                     </span>
                   )}
                 </p>
@@ -230,6 +240,8 @@ export default function DetalleHistorialAcademico() {
                                 ? "bg-red-100 text-red-700"
                                 : h.tipo === "Secundaria"
                                 ? "bg-indigo-100 text-indigo-700"
+                                : h.tipo === "Preparatoria Virtual"
+                                ? "bg-teal-100 text-teal-800"
                                 : "bg-blue-100 text-blue-700"
                             }`}
                           >

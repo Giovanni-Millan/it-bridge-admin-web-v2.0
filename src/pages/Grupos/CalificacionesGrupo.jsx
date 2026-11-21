@@ -4,7 +4,7 @@ import { supabase } from "../../components/supabaseClient.js";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { faArrowLeft, faBook, faUserGraduate, faLock, faLockOpen } from "@fortawesome/free-solid-svg-icons";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { etiquetaNivel } from "../../utils/nivelesActivos.js";
+import { etiquetaModalidad } from "../../utils/nivelesActivos.js";
 
 // Resumen "capturado vs. total" por materia de un grupo — clic en una
 // materia lleva a CalificacionesGrupoMateria.jsx para ver/editar el detalle
@@ -121,7 +121,7 @@ export default function CalificacionesGrupo() {
           <div className="bg-white rounded-2xl shadow-md p-6 mb-8 border border-gray-100">
             <h1 className="text-2xl md:text-3xl font-bold text-gray-800">{grupo.nombre}</h1>
             <p className="text-purple-700 font-medium mt-1">
-              Calificaciones por materia ({etiquetaNivel(grupo.tipo)})
+              Calificaciones por materia ({etiquetaModalidad(grupo)})
             </p>
           </div>
         )}

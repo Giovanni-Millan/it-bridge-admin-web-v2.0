@@ -9,9 +9,13 @@ import Swal from "sweetalert2";
 import { mostrarError } from "../../utils/errorTraductor";
 import { getAdminSesion } from "../../components/adminSesion.js";
 import {
-  TIPOS_ACTIVOS,
+  MODALIDADES,
+  MODALIDADES_ACTIVAS,
   esTipoActivo,
+  esModalidadVirtual,
   etiquetaNivel,
+  modalidadDe,
+  tipoDeModalidad,
   SEDE_VIRTUAL_NOMBRE,
 } from "../../utils/nivelesActivos.js";
 
@@ -20,19 +24,18 @@ import {
 // por la URL) decide si precarga datos existentes y hace UPDATE en vez de
 // INSERT.
 //
-// v2.0 (21-nov-2026): solo se ofrecen los niveles de TIPOS_ACTIVOS
-// (Universidad y Preparatoria Virtual). Un grupo viejo de un nivel oculto
-// (bachillerato/secundaria/autoplaneado) se puede seguir editando: su tipo
-// se muestra fijo y no se le cambia. Las carreras de cada nivel se
-// distinguen por el prefijo del nombre ("Preparatoria - Virtual",
-// "Bachillerato - ...", etc.), no hay columna aparte.
-//
-// Sede: cualquier admin puede elegir entre su propia sede y la sede
-// "Virtual" (compartida, ver admin-api-v2). El super admin ve todas. Si la
-// carrera elegida es de modalidad Virtual, o el nivel es Preparatoria
-// Virtual, la sede se fija sola en Virtual.
+// v2.0 (21-nov-2026) — 3 modalidades (decisión del usuario):
+//   - Universidad: carreras presenciales; sede = la del admin (o cualquiera
+//     presencial si es super admin). Nunca la sede Virtual.
+//   - Universidad Virtual: solo carreras "... - Virtual"; sede Virtual fija.
+//     En la BD es tipo='universidad' (no hay tipo propio).
+//   - Preparatoria Virtual: SIN carrera (se asigna sola, por dentro, la
+//     carrera fija "Preparatoria - Virtual"); sede Virtual fija.
+// Un grupo viejo de un nivel oculto (bachillerato/secundaria/autoplaneado)
+// se puede seguir editando: su nivel se muestra fijo y no se le cambia.
 const PREFIJOS_OCULTOS = ["bachillerato", "secundaria", "autoplaneado"];
-const PREFIJO_PREPA = "preparatoria";
+const NOMBRE_CARRERA_PREPA = "Preparatoria - Virtual";
+const esCarreraVirtual = (nombre) => /-\s*virtual\s*$/i.test(nombre || "");
 
 export default function CrearGrupo() {
   const navigate = useNavigate();
@@ -45,6 +48,7 @@ export default function CrearGrupo() {
   const [guardando, setGuardando] = useState(false);
   const [sedes, setSedes] = useState([]);
   const adminSesion = getAdminSesion();
+  const [modalidad, setModalidad] = useState("universidad");
   const [formData, setFormData] = useState({
     nombre: "",
     tipo: "universidad",
@@ -76,20 +80,19 @@ export default function CrearGrupo() {
     [sedes]
   );
 
-  // Sedes que este admin puede elegir: todas si es super admin; si no, la
-  // suya + Virtual.
-  const sedesElegibles = useMemo(() => {
-    if (adminSesion?.esSuperAdmin) return sedes;
-    return sedes.filter(
-      (s) => s.id_sede === adminSesion?.idSede || s.nombre === SEDE_VIRTUAL_NOMBRE
-    );
+  // Sedes presenciales que este admin puede elegir: todas (menos Virtual) si
+  // es super admin; si no, solo la suya.
+  const sedesPresenciales = useMemo(() => {
+    const presenciales = sedes.filter((s) => s.nombre !== SEDE_VIRTUAL_NOMBRE);
+    if (adminSesion?.esSuperAdmin) return presenciales;
+    return presenciales.filter((s) => s.id_sede === adminSesion?.idSede);
   }, [sedes, adminSesion?.esSuperAdmin, adminSesion?.idSede]);
 
   const fetchGrupo = async () => {
     setCargandoGrupo(true);
     const { data, error } = await supabase
       .from("grupos")
-      .select("*")
+      .select("*, sedes(nombre), carrera(nombre)")
       .eq("id_grupo", id_grupo)
       .single();
 
@@ -100,6 +103,9 @@ export default function CrearGrupo() {
       return;
     }
 
+    setModalidad(
+      modalidadDe({ tipo: data.tipo, sede_nombre: data.sedes?.nombre, carrera_nombre: data.carrera?.nombre })
+    );
     setFormData({
       nombre: data.nombre || "",
       tipo: data.tipo || "universidad",
@@ -124,49 +130,53 @@ export default function CrearGrupo() {
     setLoadingCarreras(false);
   };
 
-  // Cada nivel tiene sus carreras marcadas por prefijo en el nombre.
+  const carreraPrepa = useMemo(
+    () => carreras.find((c) => c.nombre === NOMBRE_CARRERA_PREPA) || null,
+    [carreras]
+  );
+
+  // Carreras que se ofrecen según la modalidad (por prefijo/sufijo del nombre).
   const carrerasFiltradas = useMemo(() => {
     return carreras.filter((c) => {
-      const nombre = c.nombre?.toLowerCase() || "";
-      if (formData.tipo === "preparatoria_virtual") return nombre.startsWith(PREFIJO_PREPA);
+      const nombre = (c.nombre || "").toLowerCase();
+      const esOculta = PREFIJOS_OCULTOS.some((p) => nombre.startsWith(p));
+      const esPrepa = nombre.startsWith("preparatoria");
       if (PREFIJOS_OCULTOS.includes(formData.tipo)) return nombre.startsWith(formData.tipo);
-      // universidad: todo lo que no sea de otro nivel
-      return (
-        !nombre.startsWith(PREFIJO_PREPA) && !PREFIJOS_OCULTOS.some((p) => nombre.startsWith(p))
-      );
+      if (esOculta || esPrepa) return false;
+      if (modalidad === "universidad_virtual") return esCarreraVirtual(c.nombre);
+      return !esCarreraVirtual(c.nombre); // universidad presencial
     });
-  }, [carreras, formData.tipo]);
+  }, [carreras, modalidad, formData.tipo]);
 
-  const carreraEsVirtual = (idCarrera) => {
-    const c = carreras.find((x) => String(x.id_carrera) === String(idCarrera));
-    return Boolean(c?.nombre?.toLowerCase().endsWith("- virtual"));
-  };
+  const sedeFijaVirtual = esModalidadVirtual(modalidad);
 
-  // La sede queda fija en Virtual cuando el nivel o la carrera lo exigen.
-  const sedeFijaVirtual =
-    formData.tipo === "preparatoria_virtual" || carreraEsVirtual(formData.id_carrera);
-
+  // Sede y carrera que se fijan solas según la modalidad.
   useEffect(() => {
-    if (sedeFijaVirtual && sedeVirtual && String(formData.id_sede) !== String(sedeVirtual.id_sede)) {
-      setFormData((prev) => ({ ...prev, id_sede: sedeVirtual.id_sede }));
-    }
-  }, [sedeFijaVirtual, sedeVirtual]);
+    setFormData((prev) => {
+      const next = { ...prev };
+      if (sedeFijaVirtual && sedeVirtual) next.id_sede = sedeVirtual.id_sede;
+      if (!sedeFijaVirtual && sedeVirtual && String(prev.id_sede) === String(sedeVirtual.id_sede)) {
+        next.id_sede = adminSesion?.idSede ?? "";
+      }
+      if (modalidad === "preparatoria_virtual" && carreraPrepa) next.id_carrera = carreraPrepa.id_carrera;
+      return next;
+    });
+  }, [modalidad, sedeFijaVirtual, sedeVirtual, carreraPrepa]);
 
   const handleChange = (e) => {
     setFormData({ ...formData, [e.target.name]: e.target.value });
   };
 
-  const handleTipoChange = (tipo) => {
+  const handleModalidadChange = (nueva) => {
+    setModalidad(nueva);
     setFormData({
       ...formData,
-      tipo,
+      tipo: tipoDeModalidad(nueva),
       id_carrera: "",
       cuatrimestre: "",
       semestre: "",
       periodo: "",
       anio: "",
-      // al salir de Preparatoria Virtual, la sede vuelve a la propia
-      id_sede: tipo === "preparatoria_virtual" ? formData.id_sede : adminSesion?.idSede ?? "",
     });
   };
 
@@ -178,6 +188,12 @@ export default function CrearGrupo() {
   // que un grupo con estos campos en NULL no le pisa nada al alumno.
   const handleSubmit = async (event) => {
     event.preventDefault();
+
+    if (modalidad === "preparatoria_virtual" && !carreraPrepa) {
+      Swal.fire("Falta configuración", `No existe la carrera interna "${NOMBRE_CARRERA_PREPA}" en el catálogo.`, "error");
+      return;
+    }
+
     setGuardando(true);
 
     try {
@@ -252,6 +268,15 @@ export default function CrearGrupo() {
     adminSesion?.sedeNombre ||
     "Tu sede";
 
+  const estiloModalidad = (m, activa) => {
+    const colores = {
+      universidad: ["bg-purple-700 text-white border-purple-700", "text-purple-700 border-purple-200 hover:border-purple-400"],
+      universidad_virtual: ["bg-cyan-700 text-white border-cyan-700", "text-cyan-700 border-cyan-200 hover:border-cyan-400"],
+      preparatoria_virtual: ["bg-teal-700 text-white border-teal-700", "text-teal-700 border-teal-200 hover:border-teal-400"],
+    };
+    return activa ? colores[m][0] : `bg-white ${colores[m][1]}`;
+  };
+
   return (
     <main className="min-h-screen bg-gradient-to-b from-purple-50 to-purple-100">
       <Navbar titulo={modoEdicion ? "Editar Grupo" : "Crear Grupo"} />
@@ -275,30 +300,22 @@ export default function CrearGrupo() {
           <form onSubmit={handleSubmit} className="space-y-5">
             <div>
               <label className="block text-sm font-medium text-gray-700 mb-2">
-                Nivel educativo
+                Nivel / modalidad
               </label>
               {tipoOculto ? (
                 <p className="input bg-gray-100 text-gray-600 flex items-center">
                   {etiquetaNivel(formData.tipo)} (nivel ya no activo; se conserva sin cambios)
                 </p>
               ) : (
-                <div className="grid grid-cols-2 gap-3">
-                  {TIPOS_ACTIVOS.map((tipo) => (
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  {MODALIDADES_ACTIVAS.map((m) => (
                     <button
-                      key={tipo}
+                      key={m}
                       type="button"
-                      onClick={() => handleTipoChange(tipo)}
-                      className={`py-2.5 rounded-lg font-medium border-2 transition-all ${
-                        formData.tipo === tipo
-                          ? tipo === "preparatoria_virtual"
-                            ? "bg-cyan-700 text-white border-cyan-700"
-                            : "bg-purple-700 text-white border-purple-700"
-                          : tipo === "preparatoria_virtual"
-                          ? "bg-white text-cyan-700 border-cyan-200 hover:border-cyan-400"
-                          : "bg-white text-purple-700 border-purple-200 hover:border-purple-400"
-                      }`}
+                      onClick={() => handleModalidadChange(m)}
+                      className={`py-2.5 px-2 rounded-lg font-medium border-2 transition-all ${estiloModalidad(m, modalidad === m)}`}
                     >
-                      {etiquetaNivel(tipo)}
+                      {MODALIDADES[m].label}
                     </button>
                   ))}
                 </div>
@@ -311,7 +328,7 @@ export default function CrearGrupo() {
                 <p className="input bg-cyan-50 text-cyan-800 flex items-center">
                   {SEDE_VIRTUAL_NOMBRE} (alumnos de cualquier sede)
                 </p>
-              ) : sedesElegibles.length > 1 ? (
+              ) : sedesPresenciales.length > 1 ? (
                 <select
                   name="id_sede"
                   value={formData.id_sede}
@@ -320,7 +337,7 @@ export default function CrearGrupo() {
                   className="input bg-white"
                 >
                   <option value="">Selecciona una sede...</option>
-                  {sedesElegibles.map((s) => (
+                  {sedesPresenciales.map((s) => (
                     <option key={s.id_sede} value={s.id_sede}>{s.nombre}</option>
                   ))}
                 </select>
@@ -339,9 +356,11 @@ export default function CrearGrupo() {
                 type="text"
                 name="nombre"
                 placeholder={
-                  formData.tipo === "preparatoria_virtual"
+                  modalidad === "preparatoria_virtual"
                     ? "Ej. Preparatoria Virtual - Generación ENE 2027"
-                    : "Ej. Derecho Virtual SEP-DIC 2026"
+                    : modalidad === "universidad_virtual"
+                    ? "Ej. Derecho Virtual SEP-DIC 2026"
+                    : "Ej. Derecho Sabatino SEP-DIC 2026"
                 }
                 value={formData.nombre}
                 onChange={handleChange}
@@ -350,33 +369,30 @@ export default function CrearGrupo() {
               />
             </div>
 
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">
-                {formData.tipo === "preparatoria_virtual" ? "Programa" : "Carrera y modalidad"}
-              </label>
-              <select
-                name="id_carrera"
-                value={formData.id_carrera}
-                onChange={handleChange}
-                required
-                disabled={loadingCarreras}
-                className="input bg-white"
-              >
-                <option value="">
-                  {loadingCarreras ? "Cargando carreras..." : "Selecciona una opción"}
-                </option>
-                {carrerasFiltradas.map((carrera) => (
-                  <option key={carrera.id_carrera} value={carrera.id_carrera}>
-                    {carrera.nombre}
+            {modalidad !== "preparatoria_virtual" && (
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">
+                  Carrera y modalidad
+                </label>
+                <select
+                  name="id_carrera"
+                  value={formData.id_carrera}
+                  onChange={handleChange}
+                  required
+                  disabled={loadingCarreras}
+                  className="input bg-white"
+                >
+                  <option value="">
+                    {loadingCarreras ? "Cargando carreras..." : "Selecciona una opción"}
                   </option>
-                ))}
-              </select>
-              {formData.tipo !== "universidad" && carrerasFiltradas.length === 0 && !loadingCarreras && (
-                <p className="text-xs text-red-500 mt-1">
-                  No hay carreras de {etiquetaNivel(formData.tipo)} en el catálogo.
-                </p>
-              )}
-            </div>
+                  {carrerasFiltradas.map((carrera) => (
+                    <option key={carrera.id_carrera} value={carrera.id_carrera}>
+                      {carrera.nombre}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
 
             {formData.tipo === "universidad" && (
               <>
@@ -432,7 +448,7 @@ export default function CrearGrupo() {
               </>
             )}
 
-            {formData.tipo === "preparatoria_virtual" && (
+            {modalidad === "preparatoria_virtual" && (
               <>
                 <div>
                   <label className="block text-sm font-medium text-gray-700 mb-1">
@@ -451,8 +467,8 @@ export default function CrearGrupo() {
                   </select>
                 </div>
                 <p className="text-xs text-gray-500">
-                  Programa de 6 meses con una calificación final por materia. La división
-                  del programa en módulos o periodos todavía está por definirse.
+                  Programa de 6 meses con una calificación final por materia, sin carreras. La
+                  división del programa en módulos o periodos todavía está por definirse.
                 </p>
               </>
             )}
