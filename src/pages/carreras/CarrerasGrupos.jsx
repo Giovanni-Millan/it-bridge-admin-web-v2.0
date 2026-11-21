@@ -2,6 +2,7 @@
     import { supabase } from "../../components/supabaseClient.js";
     import { useNavigate } from "react-router-dom";
     import Navbar from "../../components/Navbar";
+    import { esCarreraDeNivelOculto } from "../../utils/nivelesActivos.js";
     // Librería de iconos (asegúrate de tenerla instalada: npm install react-icons)
     import {
     FaGraduationCap,
@@ -53,7 +54,8 @@
         return;
         }
 
-        setCarreras(data);
+        // v2.0: sin carreras de niveles ocultos (Bachillerato/Secundaria/Autoplaneado).
+        setCarreras((data || []).filter((c) => !esCarreraDeNivelOculto(c.nombre)));
         setLoading(false);
     };
 

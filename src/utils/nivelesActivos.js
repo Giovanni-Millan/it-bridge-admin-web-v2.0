@@ -85,3 +85,16 @@ export const badgeModalidad = (grupo) =>
 
 // Preparatoria Virtual no tiene carrera visible: ocultar ese renglón.
 export const muestraCarrera = (grupo) => grupo?.tipo !== "preparatoria_virtual";
+
+/*
+ * Función de ASISTENCIA (tomar/consultar lista): OCULTA en v2.0 por decisión
+ * del usuario (21-nov-2026), para admin y docentes. Se ocultan los botones y
+ * las rutas redirigen; los registros de la tabla `asistencias` NO se tocan.
+ * Para reactivarla basta con poner esto en true (en los 3 repos).
+ */
+export const ASISTENCIA_VISIBLE = false;
+
+// Prefijos de carrera de los niveles ocultos (para filtrar catálogos de carreras).
+export const PREFIJOS_CARRERA_OCULTOS = ["bachillerato", "secundaria", "autoplaneado"];
+export const esCarreraDeNivelOculto = (nombreCarrera) =>
+  PREFIJOS_CARRERA_OCULTOS.some((p) => (nombreCarrera || "").toLowerCase().startsWith(p));

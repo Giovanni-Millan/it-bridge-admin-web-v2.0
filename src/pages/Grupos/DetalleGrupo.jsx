@@ -27,6 +27,7 @@ import {
   muestraCarrera,
   usaCalificacionUnica,
   esSedeVirtual,
+  ASISTENCIA_VISIBLE,
 } from "../../utils/nivelesActivos.js";
 
 // Pantalla central para armar un grupo: inscribir/quitar alumnos, asignar/
@@ -520,13 +521,16 @@ export default function DetalleGrupo() {
                 <FontAwesomeIcon icon={faPen} />
                 Editar grupo
               </Link>
-              <Link
-                to={`/Grupos/Detalle/${id_grupo}/Asistencia`}
-                className="inline-flex items-center gap-2 bg-purple-600 hover:bg-purple-700 text-white font-semibold px-4 py-2.5 rounded-xl shadow-sm transition-all duration-200"
-              >
-                <FontAwesomeIcon icon={faCalendarDays} />
-                Asistencia
-              </Link>
+              {/* v2.0: asistencia oculta (ASISTENCIA_VISIBLE en utils/nivelesActivos.js) */}
+              {ASISTENCIA_VISIBLE && (
+                <Link
+                  to={`/Grupos/Detalle/${id_grupo}/Asistencia`}
+                  className="inline-flex items-center gap-2 bg-purple-600 hover:bg-purple-700 text-white font-semibold px-4 py-2.5 rounded-xl shadow-sm transition-all duration-200"
+                >
+                  <FontAwesomeIcon icon={faCalendarDays} />
+                  Asistencia
+                </Link>
+              )}
               <Link
                 to={`/Grupos/Detalle/${id_grupo}/Calificaciones`}
                 className="inline-flex items-center gap-2 bg-amber-500 hover:bg-amber-600 text-white font-semibold px-4 py-2.5 rounded-xl shadow-sm transition-all duration-200"

@@ -6,6 +6,7 @@ import * as XLSX from "xlsx";
 import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
 import Swal from "sweetalert2";
+import { esTipoActivo } from "../../utils/nivelesActivos.js";
 
 // Listado de alumnos de UNA carrera específica (id_carrera en la URL, ya
 // filtra por `alumnos.id_carrera` directo — no por grupo). Búsqueda +
@@ -52,7 +53,8 @@ export default function AlumnosPorCarrera() {
       return;
     }
 
-    setAlumnos(data);
+    // v2.0: solo alumnos de niveles activos.
+    setAlumnos((data || []).filter((a) => esTipoActivo(a.tipo)));
     setLoading(false);
   };
 

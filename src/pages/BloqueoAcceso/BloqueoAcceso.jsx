@@ -14,6 +14,7 @@ import Swal from "sweetalert2";
 import { supabase } from "../../components/supabaseClient.js";
 import { updateRows } from "../../components/adminApi";
 import Avatar from "../../components/Avatar.jsx";
+import { esTipoActivo } from "../../utils/nivelesActivos.js";
 
 export default function BloqueoAcceso() {
   const navigate = useNavigate();
@@ -36,7 +37,8 @@ export default function BloqueoAcceso() {
       )
       .order("apellido_paterno", { ascending: true });
 
-    if (!error) setAlumnos(data || []);
+    // v2.0: solo alumnos de niveles activos (Universidad / Preparatoria Virtual).
+    if (!error) setAlumnos((data || []).filter((a) => esTipoActivo(a.tipo)));
     setLoading(false);
   };
 

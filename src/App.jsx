@@ -17,7 +17,8 @@
 //  - El resto de rutas (Dashboard, Grupos/*, ConsultarUsuarios, Candados,
 //    PendientesCalificaciones, Materias, carreras/*, HistorialAcademico)
 //    son el CRUD "nuevo" y activo.
-import {BrowserRouter as Router , Routes,Route} from 'react-router-dom'
+import {BrowserRouter as Router , Routes,Route, Navigate, useParams} from 'react-router-dom'
+import { ASISTENCIA_VISIBLE } from './utils/nivelesActivos.js'
 
 import "./App.css";
 import RutaProtegida from './components/RutaProtegida.jsx'
@@ -162,6 +163,12 @@ import InscribirProfesor from './pages/Grupos/InscribirProfesor.jsx';
 import CalificacionesGrupo from './pages/Grupos/CalificacionesGrupo.jsx';
 import CalificacionesGrupoMateria from './pages/Grupos/CalificacionesGrupoMateria.jsx';
 import ConsultarAsistencia from './pages/Grupos/ConsultarAsistencia.jsx';
+
+// v2.0: asistencia oculta — si se entra por URL directa, regresa al detalle del grupo.
+function AsistenciaOcultaAdmin() {
+  const { id_grupo } = useParams();
+  return <Navigate to={`/Grupos/Detalle/${id_grupo}`} replace />;
+}
 import InscribirPsicologo from './pages/Psicologos/InscribirPsicologo.jsx';
 import Materias from './pages/Materias/Materias.jsx';
 
@@ -197,7 +204,7 @@ function App() {
         <Route path='/Grupos/InscribirProfesor' Component={InscribirProfesor}/>
         <Route path='/Grupos/Detalle/:id_grupo/Calificaciones' Component={CalificacionesGrupo}/>
         <Route path='/Grupos/Detalle/:id_grupo/Calificaciones/:materia' Component={CalificacionesGrupoMateria}/>
-        <Route path='/Grupos/Detalle/:id_grupo/Asistencia' Component={ConsultarAsistencia}/>
+        <Route path='/Grupos/Detalle/:id_grupo/Asistencia' Component={ASISTENCIA_VISIBLE ? ConsultarAsistencia : AsistenciaOcultaAdmin}/>
         <Route path='/Grupos/Detalle/:id_grupo' Component={DetalleGrupo}/>
         <Route path='/InscribirPsicologo' Component={InscribirPsicologo}/>
         <Route path='/Materias' Component={Materias}/>

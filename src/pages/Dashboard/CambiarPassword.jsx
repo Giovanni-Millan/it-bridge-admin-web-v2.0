@@ -18,6 +18,7 @@ import {
   faKey
 } from "@fortawesome/free-solid-svg-icons";
 import { useNavigate } from "react-router-dom";
+import { supabase } from "../../components/supabaseClient.js";
 
 export default function Usuarios() {
 
@@ -48,7 +49,11 @@ export default function Usuarios() {
 
       console.log("Usuarios:", data.users);
 
-      setUsuarios(data.users);
+      // v2.0: ocultar cuentas de alumnos de niveles ocultos. Se resuelve con una
+      // función de la BD porque un admin normal no ve por RLS a alumnos de otras sedes.
+      const { data: idsOcultos } = await supabase.rpc("fn_ids_alumnos_niveles_ocultos");
+      const ocultos = new Set((idsOcultos || []).map((r) => (typeof r === "string" ? r : r.fn_ids_alumnos_niveles_ocultos)));
+      setUsuarios((data.users || []).filter((u) => !ocultos.has(u.id)));
 
     } catch (error) {
 
