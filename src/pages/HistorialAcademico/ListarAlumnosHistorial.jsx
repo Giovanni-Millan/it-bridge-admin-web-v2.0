@@ -5,6 +5,7 @@ import { faArrowLeft, faMagnifyingGlass, faClockRotateLeft } from "@fortawesome/
 import { useNavigate } from "react-router-dom";
 import { supabase } from "../../components/supabaseClient.js";
 import Avatar from "../../components/Avatar.jsx";
+import { esTipoActivo, etiquetaNivel, badgeNivel } from "../../utils/nivelesActivos.js";
 
 // Punto de entrada al Historial Académico: lista TODOS los alumnos (no
 // solo los que ya tienen historial capturado) con buscador; al elegir uno
@@ -32,8 +33,9 @@ export default function ListarAlumnosHistorial() {
       .order("nombre", { ascending: true });
 
     if (!error) {
+      // v2.0: solo alumnos de niveles activos (su historial completo sigue en la BD).
       setAlumnos(
-        (data || []).map((a) => ({
+        (data || []).filter((a) => esTipoActivo(a.tipo)).map((a) => ({
           ...a,
           nombreCompleto: [a.nombre, a.apellido_paterno, a.apellido_materno].filter(Boolean).join(" "),
         }))
@@ -119,18 +121,8 @@ export default function ListarAlumnosHistorial() {
                       <td className="py-3 px-4 text-gray-600">{a.correo}</td>
                       <td className="py-3 px-4 text-gray-600">{a.carrera?.nombre || "Sin asignar"}</td>
                       <td className="py-3 px-4 text-center">
-                        <span
-                          className={`px-3 py-1 rounded-full text-xs font-semibold ${
-                            a.tipo === "bachillerato"
-                              ? "bg-red-100 text-red-700"
-                              : a.tipo === "secundaria"
-                              ? "bg-indigo-100 text-indigo-700"
-                              : a.tipo === "autoplaneado"
-                              ? "bg-green-100 text-green-700"
-                              : "bg-blue-100 text-blue-700"
-                          }`}
-                        >
-                          {a.tipo ? a.tipo.charAt(0).toUpperCase() + a.tipo.slice(1) : "-"}
+                        <span className={`px-3 py-1 rounded-full text-xs font-semibold ${badgeNivel(a.tipo)}`}>
+                          {a.tipo ? etiquetaNivel(a.tipo) : "-"}
                         </span>
                       </td>
                       <td className="py-3 px-4 text-center">

@@ -12,6 +12,14 @@ import Swal from "sweetalert2";
 // autocompletado al asignar profesor a un grupo (ver DetalleGrupo.jsx) —
 // `grupo_profesores.materia` es texto libre, sin FK real hacia esta tabla,
 // así que borrar una materia de aquí no afecta asignaciones que ya la usen.
+//
+// v2.0 (21-nov-2026): las áreas de Bachillerato/Secundaria/Autoplaneado se
+// ocultan (sus materias siguen en la tabla). "Preparatoria" es el área del
+// módulo Preparatoria Virtual (sale de la carrera "Preparatoria - Virtual").
+const AREAS_OCULTAS = ["Bachillerato", "Secundaria", "Autoplaneado"];
+const etiquetaArea = (area) =>
+  area === "Preparatoria" ? "Preparatoria Virtual" : `${area} (Universidad)`;
+
 export default function Materias() {
   const [materias, setMaterias] = useState([]);
   const [areas, setAreas] = useState([]);
@@ -57,11 +65,13 @@ export default function Materias() {
       if (base) set.add(base);
     });
 
-    setAreas([...set].sort((a, b) => a.localeCompare(b, "es")));
+    // v2.0: las áreas de niveles ocultos no se ofrecen.
+    setAreas([...set].filter((a) => !AREAS_OCULTAS.includes(a)).sort((a, b) => a.localeCompare(b, "es")));
   };
 
   const materiasFiltradas = useMemo(() => {
     return materias.filter((m) => {
+      if (AREAS_OCULTAS.includes(m.area)) return false; // v2.0: nivel oculto
       if (filtroArea && m.area !== filtroArea) return false;
       if (busqueda.trim() && !m.nombre.toLowerCase().includes(busqueda.trim().toLowerCase())) return false;
       return true;
@@ -86,7 +96,7 @@ export default function Materias() {
       return;
     }
     if (!areaSeleccionada) {
-      Swal.fire("Falta el área", "Selecciona si es de Secundaria, Bachillerato o de qué carrera de universidad.", "warning");
+      Swal.fire("Falta el área", "Selecciona si es de Preparatoria Virtual o de qué carrera de universidad.", "warning");
       return;
     }
 
@@ -156,11 +166,9 @@ export default function Materias() {
               className="border border-gray-300 rounded-xl px-3 py-2.5 text-sm focus:ring-2 focus:ring-purple-400 focus:border-transparent bg-white sm:w-72"
             >
               <option value="">Selecciona un área...</option>
-              <option value="Bachillerato">Bachillerato</option>
-              <option value="Secundaria">Secundaria</option>
-              {areas.filter((a) => a !== "Bachillerato" && a !== "Secundaria").map((area) => (
+              {areas.map((area) => (
                 <option key={area} value={area}>
-                  {area} (Universidad)
+                  {etiquetaArea(area)}
                 </option>
               ))}
             </select>
@@ -200,11 +208,9 @@ export default function Materias() {
             className="border border-gray-300 rounded-xl px-3 py-2.5 text-sm bg-white shadow-sm md:w-64"
           >
             <option value="">Todas las áreas</option>
-            <option value="Bachillerato">Bachillerato</option>
-            <option value="Secundaria">Secundaria</option>
-            {areas.filter((a) => a !== "Bachillerato" && a !== "Secundaria").map((area) => (
+            {areas.map((area) => (
               <option key={area} value={area}>
-                {area} (Universidad)
+                {etiquetaArea(area)}
               </option>
             ))}
           </select>

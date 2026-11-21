@@ -6,6 +6,7 @@ import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { faArrowLeft, faLock, faMagnifyingGlass } from "@fortawesome/free-solid-svg-icons";
 import { useNavigate } from "react-router-dom";
 import Swal from "sweetalert2";
+import { esTipoActivo } from "../../utils/nivelesActivos.js";
 
 // Búsqueda rápida de candados: pensada para cuando un profesor pide
 // VERBALMENTE que se desbloquee una calificación y el admin necesita
@@ -39,7 +40,8 @@ export default function Candados() {
       .eq("bloqueada", true)
       .order("fecha_captura", { ascending: false, nullsFirst: false });
 
-    if (!error) setRegistros(data || []);
+    // v2.0: solo calificaciones de niveles activos.
+    if (!error) setRegistros((data || []).filter((r) => esTipoActivo(r.tipo)));
     setLoading(false);
   };
 

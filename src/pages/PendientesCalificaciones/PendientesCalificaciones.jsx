@@ -15,6 +15,7 @@ import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
 import Swal from "sweetalert2";
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from "recharts";
+import { TIPOS_ACTIVOS, etiquetaNivel, esTipoActivo } from "../../utils/nivelesActivos.js";
 // ExcelJS solo se carga bajo demanda (import dinámico) al exportar a Excel:
 // es la única librería del proyecto que puede tanto darle estilo formal a
 // las celdas COMO incrustar la imagen de la gráfica (xlsx/xlsx-js-style no
@@ -22,12 +23,8 @@ import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContaine
 // pero pesa bastante, así que cargarla de entrada inflaría el bundle de
 // TODA la app aunque nadie exporte nunca.
 
-const TIPOS = [
-  { valor: "universidad", etiqueta: "Universidad" },
-  { valor: "bachillerato", etiqueta: "Bachillerato" },
-  { valor: "secundaria", etiqueta: "Secundaria" },
-  { valor: "autoplaneado", etiqueta: "Autoplaneado" },
-];
+// v2.0: solo los niveles activos (Universidad / Preparatoria Virtual).
+const TIPOS = TIPOS_ACTIVOS.map((t) => ({ valor: t, etiqueta: etiquetaNivel(t) }));
 
 /* =====================================================================
    EXPORTACIÓN A EXCEL Y PDF (con la gráfica incrustada)
@@ -522,7 +519,10 @@ export default function PendientesCalificaciones() {
       traerTodo("calificaciones_parciales", "id_grupo, materia, id_alumno"),
     ]);
 
-    const gruposPorId = new Map((grupos || []).map((g) => [g.id_grupo, g]));
+    // v2.0: los grupos de niveles ocultos (bachillerato/secundaria/
+    // autoplaneado) no cuentan como pendientes.
+    const gruposActivos = (grupos || []).filter((g) => esTipoActivo(g.tipo));
+    const gruposPorId = new Map(gruposActivos.map((g) => [g.id_grupo, g]));
 
     // Un solo Set combinado: para un id_grupo dado solo existirán filas en
     // UNA de las dos tablas (según su tipo), así que no hay riesgo de mezcla.
@@ -545,6 +545,7 @@ export default function PendientesCalificaciones() {
     (asignaciones || []).forEach((asig) => {
       if (!asig.materia || !asig.profesores) return;
       const grupo = gruposPorId.get(asig.id_grupo);
+      if (!grupo) return; // grupo de un nivel oculto
       const alumnosDelGrupo = alumnosPorGrupo.get(asig.id_grupo) || [];
 
       alumnosDelGrupo.forEach((alumno) => {
@@ -571,7 +572,7 @@ export default function PendientesCalificaciones() {
     });
 
     setPendientes(filas);
-    setGruposTodos(grupos || []);
+    setGruposTodos(gruposActivos);
     setLoading(false);
   };
 
@@ -581,7 +582,8 @@ export default function PendientesCalificaciones() {
   // porque "ENE-ABR" < "MAY-AGO" < "SEP-DIC" alfabéticamente coincide con
   // el orden cronológico del año).
   const periodos = useMemo(() => {
-    const set = new Set(gruposTodos.map((g) => `${g.periodo} ${g.anio}`).filter((s) => s.trim()));
+    // Solo grupos con periodo real (Preparatoria Virtual aún no lo tiene).
+    const set = new Set(gruposTodos.filter((g) => g.periodo).map((g) => `${g.periodo} ${g.anio}`));
     return [...set].sort().reverse();
   }, [gruposTodos]);
 
@@ -601,7 +603,9 @@ export default function PendientesCalificaciones() {
       p.grupoNombre.toLowerCase().includes(termino) ||
       p.profesorNombre.toLowerCase().includes(termino);
     const coincideTipo = !tipoFiltro || p.tipo === tipoFiltro;
-    const coincidePeriodo = !periodoFiltro || `${p.periodo} ${p.anio}` === periodoFiltro;
+    // Un grupo sin periodo (p. ej. Preparatoria Virtual) aparece en todos los
+    // periodos, igual que en el Dashboard del docente; si no, nunca se vería.
+    const coincidePeriodo = !periodoFiltro || !p.periodo || `${p.periodo} ${p.anio}` === periodoFiltro;
     return coincideTexto && coincideTipo && coincidePeriodo;
   });
 

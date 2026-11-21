@@ -16,6 +16,7 @@ import {
 import { Link, useNavigate } from "react-router-dom";
 import Swal from "sweetalert2";
 import { getAdminSesion } from "../../components/adminSesion.js";
+import { esTipoActivo, etiquetaNivel, badgeNivel, esSedeVirtual } from "../../utils/nivelesActivos.js";
 
 // Listado de todos los grupos (CRUD "nuevo", el que sí está activo — no
 // confundir con las ~40 páginas legacy de "Consultar Grupos" por
@@ -48,7 +49,9 @@ export default function Grupos() {
       return;
     }
 
-    setGrupos(data || []);
+    // v2.0: solo niveles activos (Universidad / Preparatoria Virtual). Los
+    // grupos de Bachillerato/Secundaria/Autoplaneado siguen en la BD, ocultos.
+    setGrupos((data || []).filter((g) => esTipoActivo(g.tipo)));
     setLoading(false);
   };
 
@@ -92,7 +95,7 @@ export default function Grupos() {
   };
 
   // Sedes reales presentes en los grupos ya cargados (RLS ya trae solo lo
-  // permitido: todas si es super admin, solo la propia si no).
+  // permitido: todas si es super admin; la propia + Virtual si no).
   const sedesDisponibles = [...new Map(
     grupos.filter((g) => g.sede_nombre).map((g) => [g.id_sede, g.sede_nombre])
   ).entries()];
@@ -149,7 +152,7 @@ export default function Grupos() {
             />
           </div>
 
-          {adminSesion?.esSuperAdmin && sedesDisponibles.length > 1 && (
+          {sedesDisponibles.length > 1 && (
             <select
               value={sedeFiltro}
               onChange={(e) => setSedeFiltro(e.target.value)}
@@ -184,11 +187,20 @@ export default function Grupos() {
                   <div className="flex items-start justify-between gap-2 mb-1">
                     <h3 className="text-lg font-bold text-gray-800">{grupo.nombre}</h3>
                     {grupo.sede_nombre && (
-                      <span className="shrink-0 text-xs font-semibold bg-purple-50 text-purple-700 px-2.5 py-1 rounded-full">
+                      <span
+                        className={`shrink-0 text-xs font-semibold px-2.5 py-1 rounded-full ${
+                          esSedeVirtual(grupo.sede_nombre)
+                            ? "bg-cyan-100 text-cyan-800"
+                            : "bg-purple-50 text-purple-700"
+                        }`}
+                      >
                         {grupo.sede_nombre}
                       </span>
                     )}
                   </div>
+                  <span className={`inline-block text-xs font-semibold px-2 py-0.5 rounded-full mb-2 ${badgeNivel(grupo.tipo)}`}>
+                    {etiquetaNivel(grupo.tipo)}
+                  </span>
                   <p className="text-sm text-purple-700 font-medium mb-1">
                     {grupo.carrera_nombre || "Sin carrera asignada"}
                   </p>

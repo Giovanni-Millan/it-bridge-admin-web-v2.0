@@ -16,6 +16,7 @@ import { supabase } from "../../components/supabaseClient.js";
 import { createUser } from "../../components/adminApi";
 import { mostrarError } from "../../utils/errorTraductor";
 import { getAdminSesion } from "../../components/adminSesion.js";
+import { TIPOS_ACTIVOS, etiquetaNivel, SEDE_VIRTUAL_NOMBRE } from "../../utils/nivelesActivos.js";
 
 // Quita acentos y cualquier caracter que no sea letra, todo en minúsculas
 const normalizarTexto = (texto) =>
@@ -59,10 +60,23 @@ export default function InscribirAlumnos() {
   });
 
   React.useEffect(() => {
-    if (adminSesion?.esSuperAdmin) {
-      supabase.from("sedes").select("*").order("nombre").then(({ data }) => setSedes(data || []));
-    }
+    supabase.from("sedes").select("*").order("nombre").then(({ data }) => setSedes(data || []));
   }, []);
+
+  // v2.0: super admin elige cualquier sede; un admin normal, la suya o
+  // Virtual (sede compartida). RLS (`fn_admin_ve_sede`) aplica la misma regla.
+  const sedeVirtual = sedes.find((s) => s.nombre === SEDE_VIRTUAL_NOMBRE) || null;
+  const sedesElegibles = adminSesion?.esSuperAdmin
+    ? sedes
+    : sedes.filter((s) => s.id_sede === adminSesion?.idSede || s.nombre === SEDE_VIRTUAL_NOMBRE);
+  // Preparatoria Virtual siempre vive en la sede Virtual.
+  const sedeFijaVirtual = formData.tipo === "preparatoria_virtual";
+
+  React.useEffect(() => {
+    if (sedeFijaVirtual && sedeVirtual && String(formData.id_sede) !== String(sedeVirtual.id_sede)) {
+      setFormData((prev) => ({ ...prev, id_sede: sedeVirtual.id_sede }));
+    }
+  }, [sedeFijaVirtual, sedeVirtual]);
 
   const handleChange = (e) => {
     const { name, value } = e.target;
@@ -143,11 +157,17 @@ export default function InscribirAlumnos() {
 
               tipo: formData.tipo,
 
-              plan_meses: formData.tipo === "autoplaneado" && formData.plan_meses ? parseInt(formData.plan_meses) : null,
+              // Preparatoria Virtual: programa de 6 meses (reutiliza plan_meses).
+              plan_meses:
+                formData.tipo === "preparatoria_virtual"
+                  ? 6
+                  : formData.tipo === "autoplaneado" && formData.plan_meses
+                  ? parseInt(formData.plan_meses)
+                  : null,
 
-              // Un admin normal solo puede inscribir en su propia sede (RLS lo
-              // rechaza si manda otra); un super admin sí puede elegir.
-              id_sede: adminSesion?.esSuperAdmin ? parseInt(formData.id_sede) : adminSesion?.idSede,
+              // Un admin normal solo puede inscribir en su propia sede o en
+              // Virtual (RLS rechaza cualquier otra); un super admin, en cualquiera.
+              id_sede: formData.id_sede ? parseInt(formData.id_sede) : adminSesion?.idSede,
 
               codigo: Math.floor(
                 100000 + Math.random() * 900000
@@ -219,7 +239,11 @@ export default function InscribirAlumnos() {
 
             <div>
               <label className="block text-sm font-medium text-gray-700 mb-1">Sede</label>
-              {adminSesion?.esSuperAdmin ? (
+              {sedeFijaVirtual ? (
+                <p className="input bg-cyan-50 text-cyan-800 flex items-center">
+                  {SEDE_VIRTUAL_NOMBRE}
+                </p>
+              ) : sedesElegibles.length > 1 ? (
                 <select
                   name="id_sede"
                   value={formData.id_sede}
@@ -228,7 +252,7 @@ export default function InscribirAlumnos() {
                   className="input bg-white"
                 >
                   <option value="">Selecciona una sede...</option>
-                  {sedes.map((s) => (
+                  {sedesElegibles.map((s) => (
                     <option key={s.id_sede} value={s.id_sede}>{s.nombre}</option>
                   ))}
                 </select>
@@ -290,18 +314,18 @@ export default function InscribirAlumnos() {
               >
 
                 <option value="">
-                  ¿Secundaria, Bachillerato, Universidad o Autoplaneado?
+                  ¿Universidad o Preparatoria Virtual?
                 </option>
 
-                <option value="secundaria">Secundaria</option>
-                <option value="bachillerato">Bachillerato</option>
-                <option value="universidad">Universidad</option>
-                <option value="autoplaneado">Autoplaneado</option>
+                {TIPOS_ACTIVOS.map((t) => (
+                  <option key={t} value={t}>{etiquetaNivel(t)}</option>
+                ))}
 
               </select>
 
               <p className="text-xs text-gray-400 mt-1">
-                La carrera y el semestre/cuatrimestre se asignan automáticamente al inscribir al alumno en un grupo.
+                La carrera y el cuatrimestre se asignan automáticamente al inscribir al alumno en un grupo.
+                {formData.tipo === "preparatoria_virtual" && " Preparatoria Virtual: programa de 6 meses, sede Virtual."}
               </p>
 
             </div>

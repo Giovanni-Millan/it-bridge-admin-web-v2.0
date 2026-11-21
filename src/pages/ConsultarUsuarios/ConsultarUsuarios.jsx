@@ -20,6 +20,7 @@ import { supabase } from "../../components/supabaseClient.js";
 import { listUsers, updateUserById } from "../../components/adminApi";
 import Avatar from "../../components/Avatar.jsx";
 import { getAdminSesion } from "../../components/adminSesion.js";
+import { esTipoActivo } from "../../utils/nivelesActivos.js";
 
 const ROLES = [
   { key: "todos", label: "Todos" },
@@ -84,7 +85,8 @@ export default function ConsultarUsuarios() {
       }));
 
     const todos = [
-      ...normalizar(alumnos, "alumno"),
+      // v2.0: solo alumnos de niveles activos (Universidad / Preparatoria Virtual).
+      ...normalizar((alumnos || []).filter((a) => esTipoActivo(a.tipo)), "alumno"),
       ...normalizar(profesores, "docente"),
       ...normalizar(psicologos, "psicologo"),
       ...normalizar(admins, "admin"),

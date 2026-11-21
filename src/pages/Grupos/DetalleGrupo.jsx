@@ -21,6 +21,12 @@ import {
 import { Link, useNavigate, useParams } from "react-router-dom";
 import Swal from "sweetalert2";
 import Avatar from "../../components/Avatar.jsx";
+import {
+  etiquetaNivel,
+  badgeNivel,
+  usaCalificacionUnica,
+  esSedeVirtual,
+} from "../../utils/nivelesActivos.js";
 
 // Pantalla central para armar un grupo: inscribir/quitar alumnos, asignar/
 // quitar profesores con su materia, y editar la materia de una asignación
@@ -120,10 +126,26 @@ export default function DetalleGrupo() {
 
   /* ===================== ALUMNOS ===================== */
 
+  const grupoEsVirtual = esSedeVirtual(grupo?.sede_nombre);
+
   const abrirPanelAlumnos = async () => {
     let alumnosData = [];
 
-    if (grupo?.tipo === "universidad") {
+    if (grupoEsVirtual) {
+      // v2.0 — grupo de sede Virtual: candidatos de CUALQUIER sede. RLS no
+      // deja a un admin normal leer alumnos de otras sedes, así que se usa
+      // la función `fn_candidatos_alumnos_virtual` (solo admin, solo datos
+      // básicos: nada de CURP/teléfono/dirección).
+      const tipoCandidatos = grupo.tipo === "preparatoria_virtual" ? "preparatoria_virtual" : "universidad";
+      const { data, error } = await supabase.rpc("fn_candidatos_alumnos_virtual", { p_tipo: tipoCandidatos });
+
+      if (error) {
+        Swal.fire("Error", "No se pudieron cargar los alumnos disponibles.", "error");
+        return;
+      }
+
+      alumnosData = data || [];
+    } else if (grupo?.tipo === "universidad") {
       // Universidad: se muestran TODOS los alumnos de universidad, sin
       // filtrar por carrera — la carrera se autoasigna al agregarlos al
       // grupo (trigger en grupo_alumnos). Esto es necesario para grupos
@@ -262,10 +284,14 @@ export default function DetalleGrupo() {
   /* ===================== PROFESORES ===================== */
 
   const abrirPanelProfesores = async () => {
-    const { data, error } = await supabase
-      .from("profesores")
-      .select("*")
-      .order("apellido_paterno", { ascending: true });
+    // v2.0 — grupo Virtual: docentes de cualquier sede (vía función, por la
+    // misma razón que los alumnos). Grupo presencial: como siempre, RLS.
+    const { data, error } = grupoEsVirtual
+      ? await supabase.rpc("fn_candidatos_profesores_virtual")
+      : await supabase
+          .from("profesores")
+          .select("*")
+          .order("apellido_paterno", { ascending: true });
 
     if (error) {
       Swal.fire("Error", "No se pudieron cargar los profesores.", "error");
@@ -430,27 +456,20 @@ export default function DetalleGrupo() {
         <div className="bg-white rounded-2xl shadow-md p-6 mb-8 border border-gray-100">
           <div className="flex flex-wrap items-center justify-between gap-4">
             <div>
-              <div className="flex items-center gap-2 mb-1">
+              <div className="flex flex-wrap items-center gap-2 mb-1">
                 <h1 className="text-2xl md:text-3xl font-bold text-gray-800">{grupo.nombre}</h1>
-                <span
-                  className={`text-xs font-semibold px-2.5 py-1 rounded-full ${
-                    grupo.tipo === "bachillerato"
-                      ? "bg-amber-100 text-amber-800"
-                      : grupo.tipo === "secundaria"
-                      ? "bg-indigo-100 text-indigo-800"
-                      : grupo.tipo === "autoplaneado"
-                      ? "bg-green-100 text-green-800"
-                      : "bg-purple-100 text-purple-800"
-                  }`}
-                >
-                  {grupo.tipo === "bachillerato"
-                    ? "Bachillerato"
-                    : grupo.tipo === "secundaria"
-                    ? "Secundaria"
-                    : grupo.tipo === "autoplaneado"
-                    ? "Autoplaneado"
-                    : "Universidad"}
+                <span className={`text-xs font-semibold px-2.5 py-1 rounded-full ${badgeNivel(grupo.tipo)}`}>
+                  {etiquetaNivel(grupo.tipo)}
                 </span>
+                {grupo.sede_nombre && (
+                  <span
+                    className={`text-xs font-semibold px-2.5 py-1 rounded-full ${
+                      grupoEsVirtual ? "bg-cyan-100 text-cyan-800" : "bg-purple-50 text-purple-700"
+                    }`}
+                  >
+                    {grupoEsVirtual ? "Virtual · alumnos de cualquier sede" : grupo.sede_nombre}
+                  </span>
+                )}
               </div>
               <p className="text-purple-700 font-medium mt-1">{grupo.carrera_nombre || "Sin carrera asignada"}</p>
               {grupo.tipo === "bachillerato" &&
@@ -537,7 +556,7 @@ export default function DetalleGrupo() {
                         </div>
                       </div>
                       <div className="flex items-center gap-1">
-                        {(grupo.tipo === "universidad" || grupo.tipo === "autoplaneado") && (
+                        {usaCalificacionUnica(grupo.tipo) && (
                           <Link
                             to={`/ListarCalisAlumno/${rel.id_alumno}`}
                             className="text-purple-500 hover:text-purple-700 p-2"
@@ -671,7 +690,9 @@ export default function DetalleGrupo() {
           >
             <div className="flex items-center justify-between px-6 py-4 border-b border-gray-100">
               <h3 className="text-lg font-bold text-gray-800">
-                {grupo.tipo === "universidad"
+                {grupoEsVirtual
+                  ? `Agregar alumnos de ${etiquetaNivel(grupo.tipo)} (todas las sedes)`
+                  : grupo.tipo === "universidad"
                   ? "Agregar alumnos de Universidad"
                   : grupo.tipo === "autoplaneado"
                   ? "Agregar alumnos de Autoplaneado"
@@ -710,7 +731,9 @@ export default function DetalleGrupo() {
             <div className="flex-1 overflow-y-auto p-4">
               {alumnosDisponibles.length === 0 ? (
                 <p className="text-center text-gray-500 py-8">
-                  {grupo.tipo === "universidad"
+                  {grupoEsVirtual
+                    ? `No hay más alumnos de ${etiquetaNivel(grupo.tipo)} disponibles para agregar.`
+                    : grupo.tipo === "universidad"
                     ? "No hay más alumnos de universidad disponibles para agregar."
                     : grupo.tipo === "autoplaneado"
                     ? "No hay más alumnos de Autoplaneado disponibles para agregar."
@@ -757,6 +780,11 @@ export default function DetalleGrupo() {
                                 } ${alumno.cuatrimestre}`
                               : ""}
                           </span>
+                          {grupoEsVirtual && alumno.sede_nombre && (
+                            <span className="ml-2 text-[11px] font-semibold bg-purple-50 text-purple-700 px-2 py-0.5 rounded-full">
+                              {alumno.sede_nombre}
+                            </span>
+                          )}
                         </span>
                       </label>
                     </li>
@@ -848,6 +876,11 @@ export default function DetalleGrupo() {
                             <div>
                               <p className="font-medium text-gray-800">
                                 {profesor.nombre} {profesor.apellido_paterno} {profesor.apellido_materno}
+                                {grupoEsVirtual && profesor.sede_nombre && (
+                                  <span className="ml-2 text-[11px] font-semibold bg-purple-50 text-purple-700 px-2 py-0.5 rounded-full">
+                                    {profesor.sede_nombre}
+                                  </span>
+                                )}
                               </p>
                               <p className="text-xs text-gray-500">{profesor.correo}</p>
                               {materiasActuales.length > 0 && (
