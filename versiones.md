@@ -12,6 +12,24 @@ Cada versión se documenta aquí con lo que trae, de la más reciente a la más 
 
 ---
 
+## 2.0.0 — 2026-12-10
+
+**Bridge v2.0.** Por decisión de la junta, el sistema se enfoca en Universidad (incluida Virtual) y en el módulo nuevo Preparatoria Virtual.
+
+- **Tres modalidades** al crear grupos e inscribir alumnos: Universidad, Universidad Virtual y Preparatoria Virtual (6 meses, sin carrera).
+- **Sede Virtual** compartida: cualquier admin puede gestionarla e inscribir ahí a alumnos y docentes de cualquier plantel. El alumno conserva su sede de origen.
+- **Bloqueo presencial/virtual**: un alumno no puede estar en ambas modalidades en el mismo periodo. La pantalla lo avisa y la base de datos lo impide.
+- **Niveles ocultos** (Bachillerato, Secundaria y Autoplaneado) en todas las pantallas. Sus datos no se borraron.
+- **Asistencia oculta** (`ASISTENCIA_VISIBLE = false` en `utils/nivelesActivos.js`).
+- **Pendientes**: un grupo sin periodo ya no desaparece al filtrar por periodo.
+- **Backend**: usa la Edge Function `admin-api-v2`. La anterior, `admin-api`, sigue desplegada porque la necesita la v1.
+
+**Para regresar a la versión anterior (v1.3.1):** quedó guardada en la rama `v1-estable` y en la etiqueta `v1.3.1`.
+
+- Lo más rápido: en Netlify → Deploys, abrir el último deploy de v1.3.1 y pulsar "Publish deploy".
+- Por código, sin reescribir historial: `git checkout master`, `git revert --no-edit v1.3.1..v2.0.0` y `git push`. Si ya hay commits posteriores a v2.0.0, revisar antes si dependen de ella.
+- Regresar los 3 portales (admin, docente y alumno) juntos. La base de datos no se revierte: sus cambios son aditivos y funcionan con la v1.
+
 ## 1.3.1 — 2026-10-01
 
 Fix: el formulario "Inscribir Alumnos" (`/InscribirAlumnos`) no forzaba mayúsculas en nombre/apellido paterno/apellido materno — guardaba el texto tal cual lo escribiera el admin, rompiendo la convención del resto del sistema (alumnos siempre en mayúsculas en todas las pantallas que los listan).

@@ -16,8 +16,8 @@ import { supabase } from "./supabaseClient.js";
  * bridge-admin necesite el mínimo cambio posible al migrarse aquí.
  */
 
-// v2.0: apunta a `admin-api-v2` (misma función + sede Virtual compartida).
-// `master` sigue usando `admin-api`; ambas conviven hasta fusionar v2.0.
+// Desde v2.0.0 producción usa `admin-api-v2` (sede Virtual compartida).
+// `admin-api` sigue desplegada para poder regresar a la v1 (rama `v1-estable`).
 const FUNCTIONS_URL = `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/admin-api-v2`;
 
 // A los cuántos ms de espera avisamos "esto está tardando más de lo normal"
