@@ -11,7 +11,7 @@
  * No intercepta clics, queda debajo de los modales, no sale al imprimir y
  * respeta "reducir movimiento" del dispositivo (sin nieve, luces fijas).
  */
-const NAVIDAD_ACTIVA = true;
+export const NAVIDAD_ACTIVA = true;
 
 const TOTAL_COPOS = 32; // en celular solo se muestra la mitad
 const azar = (min, max) => min + Math.random() * (max - min);
